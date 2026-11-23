@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBE Agentic AI Personal Coach</title>
+<style>
+:root{--g:#0B5D3B;--gd:#07402A;--gold:#E8A33D;--tint:#EAF3EE;--bd:#BFD9CC;--tx:#16281F;--mu:#5C6F65}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",Calibri,Arial,sans-serif;color:var(--tx);background:#F3F6F4;line-height:1.5}
+h1,h3{font-family:Cambria,Georgia,serif;margin:0}
+header{background:var(--gd);color:#fff;padding:16px 24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;border-bottom:4px solid var(--gold)}
+header h1{font-size:21px;flex:1;min-width:240px}
+header small{display:block;color:var(--gold);font:600 12px "Segoe UI",sans-serif;margin-bottom:2px}
+select,input,button{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid var(--bd)}
+button{background:var(--gold);color:var(--gd);font-weight:600;border:0;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+nav{display:flex;gap:2px;padding:0 24px;background:#fff;border-bottom:1px solid var(--bd);overflow-x:auto}
+nav button{background:none;color:var(--mu);border-radius:0;padding:14px 18px;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.on{color:var(--g);border-bottom-color:var(--gold)}
+main{max-width:1000px;margin:0 auto;padding:22px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.card h3{font-size:17px;color:var(--gd);margin-bottom:6px}
+.card h4{margin:12px 0 4px;color:var(--mu);font-size:14px}
+.card p{margin:6px 0}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+.kpis .card{margin:0}
+.kpi{color:var(--mu);font-size:13px}
+.kpi b{display:block;font:700 22px Cambria,Georgia,serif;color:var(--g)}
+.sec{font-size:18px;color:var(--gd);margin:20px 0 8px}
+.msg{background:#FBF3E3;border:1px solid #EBCB8B;border-left:5px solid var(--gold);border-radius:12px;padding:14px 18px;margin-bottom:14px}
+.msg p{margin:4px 0 0;white-space:pre-line}
+.bd{font:600 12px "Segoe UI",sans-serif;padding:3px 10px;border-radius:99px;margin-left:8px;vertical-align:middle}
+.ok{background:var(--tint);color:var(--g)}.warn{background:#FBF3E3;color:#8A5A17;border:1px solid var(--gold)}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--tint)}
+th{color:var(--mu);font-weight:600}
+.lg{font-size:13px;color:var(--mu)}
+.lg i{display:inline-block;width:22px;height:0;border-top:3px solid var(--g);margin:0 6px 3px 12px}
+.lg i.b{border-top:3px dashed var(--gold)}
+#log{min-height:260px;max-height:420px;overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.m{max-width:80%;padding:10px 14px;border-radius:14px;white-space:pre-line}
+.m.u{align-self:flex-end;background:var(--g);color:#fff}
+.m.b{align-self:flex-start;background:var(--tint)}
+.row{display:flex;gap:8px}.row input{flex:1}
+@media(max-width:600px){main{padding:14px}.m{max-width:92%}}
+</style>
+</head>
+<body>
+<header>
+  <h1><small>NBE Innovation Cycle 2026</small>Agentic AI Personal Coach</h1>
+  <select id="cust" aria-label="Customer" title="A dot means this customer opens instantly"></select>
+  <button id="re" title="Run all agents again for this customer">Refresh data</button>
+</header>
+<nav id="nav"></nav>
+<main id="view"></main>
+<script>
+const $=s=>document.querySelector(s);
+const MO=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+/* display rules for ALL text: dates as "28 Jun 2026", numbers with at most one decimal (12,200.00 -> 12,200) */
+const tidy=s=>s
+ .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g,(m,y,mo,d)=>`${+d} ${MO[+mo-1]} ${y}`)
+ .replace(/\b(\d{4})-(\d{2})\b/g,(m,y,mo)=>`${MO[+mo-1]} ${y}`)
+ .replace(/\d[\d,]*\.\d+/g,m=>Number(m.replace(/,/g,'')).toLocaleString('en-US',{maximumFractionDigits:1}));
+const esc=s=>tidy(String(s==null?'':s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const f=n=>n==null?'-':Number(n).toLocaleString('en-US',{maximumFractionDigits:1});
+const card=h=>`<div class="card">${h}</div>`;
+const kpi=(l,v,s)=>`<div class="card kpi">${esc(l)}<b>${v}</b>${s?esc(s):''}</div>`;
+const err=t=>card('This section is unavailable'+(t&&t.error?': '+esc(t.error):'. Try Refresh data.'));
+const msg=(t,h)=>t?`<div class="msg"><b>${h||'Your AI coach'}</b><p>${esc(t)}</p></div>`:'';
+const badge=s=>{const ok=s==='on_track'||s==='ahead';return `<span class="bd ${ok?'ok':'warn'}">${ok?'On track':'Needs action'}</span>`};
+const tbl=(h,r)=>`<div class="tw"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(a=>`<tr>${a.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+let D=null,cid='',cur=0,chat=[];
+
+function chart(a,b){
+  const all=a.concat(b),mn=Math.min(...all),mx=Math.max(...all),W=640,H=200,p=34;
+  const pt=r=>r.map((v,i)=>`${p+i*(W-2*p)/(r.length-1)},${H-p-(v-mn)/(mx-mn||1)*(H-2*p)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Balance projection"><polyline fill="none" stroke="#0B5D3B" stroke-width="3" points="${pt(a)}"/>`
+   +(b.length?`<polyline fill="none" stroke="#E8A33D" stroke-width="3" stroke-dasharray="6 4" points="${pt(b)}"/>`:'')
+   +`<text x="4" y="16" font-size="11" fill="#5C6F65">${f(mx)}</text><text x="4" y="${H-8}" font-size="11" fill="#5C6F65">${f(mn)}</text></svg>`;
+}
+
+function ov(){const o=D.tabs.overview;if(!o||o.error)return err(o);const gi=o.goal_impact||{},pr=o.priority;
+  return msg(o.summary,'Your overview')
+  +`<div class="kpis">${kpi('Priority',esc(pr?pr.label:'-'),pr?'score '+f(pr.score):'')}${kpi('Needed per month',f(gi.monthly_required)+' EGP',gi.goal_name)}${kpi('Saving now',f(gi.current_monthly_pace)+' EGP','per month')}${kpi('Months to reach',f(gi.projected_months_to_reach),'plan: '+f(gi.duration_months)+' months')}</div>`
+  +'<h3 class="sec">Recommended for you</h3>'+(o.recommendations||[]).map(r=>card(`<h3>${esc(r.title)}</h3><p>${esc(r.reason)}</p><p><b>Impact:</b> ${esc(r.estimated_impact)}</p><p><b>Action:</b> ${esc(r.action)}</p>`)).join('')
+  +(D.gap_explained||[]).map(g=>card(`<h3>Understanding your gap</h3><p>${esc(g.explanation)}</p>`)).join('');}
+
+function sp(){const s=D.tabs.spending;if(!s||s.error)return err(s);
+  const fl=(s.overspending_categories||[]).map(o=>`<p>${esc(o.category)} in ${esc(o.month)}: ${f(o.month_amount)} EGP, ${f(o.vs_avg_pct)}% above your usual ${f(o.avg_other_months)}.</p>`).join('');
+  return `<div class="kpis">${kpi('Average monthly income',f(s.avg_monthly_income)+' EGP')}${kpi('Average monthly spending',f(s.avg_monthly_spending)+' EGP')}${kpi('Monthly surplus',f(s.monthly_surplus)+' EGP',s.months_analyzed+' months analyzed')}</div>`
+  +msg(s.coach_message)+card('<h3>Overspending flags</h3>'+(fl||'<p>Nothing flagged. Your spending is in line with your usual habits.</p>'));}
+
+function gl(){const g=D.tabs.goals;if(!g||g.error)return err(g);
+  return (g.goals||[]).map(x=>card(`<h3>${esc(x.goal_name)}${badge(x.status)}</h3><div class="kpis">${kpi('Target',f(x.target_amount)+' EGP')}${kpi('Needed per month',f(x.monthly_required)+' EGP')}${kpi('Available after essentials',f(x.disposable_income)+' EGP')}${kpi('Gap',f(x.monthly_gap)+' EGP','after essentials')}</div>${msg(x.customer_message)}<h4>Ideas to free up cash</h4>${tbl(['Purchase','Category','Amount','Installment / month','Cash freed / month'],(x.suggestions||[]).map(s=>[s.description,s.category,f(s.original_amount),f(s.monthly_installment),f(s.monthly_cash_freed)]))}`)).join('')||card('No goals set yet. Add one to see a plan here.');}
+
+function sim(){const s=D.tabs.simulation;if(!s||s.error)return err(s);
+  const bp=s.baseline_projection,best=(s.top_scenarios||[])[0],start=bp.last_known_balance;
+  const a=[start,...bp.projection.map(p=>p.projected_balance)],b=best?[start,...best.projection.map(p=>p.projected_balance)]:[];
+  const P=x=>tbl(['Product','Type','Amount','Interest','Final balance'],(x||[]).map(p=>[p.product,p.contribution_type.replace('_',' '),f(p.contribution_amount),f(p.interest_earned),f(p.final_balance)]));
+  return `<div class="kpis">${kpi('Current balance',f(start)+' EGP','as of '+bp.last_known_date)}${kpi('Average monthly net','+'+f(bp.avg_monthly_net)+' EGP')}${kpi('Projected balance',f(a[a.length-1])+' EGP','in '+bp.projection.length+' months, to '+bp.projection[bp.projection.length-1].date)}${kpi('Best scenario adds',best?'+'+f(best.monthly_gain)+' EGP':'-','per month')}</div>`
+  +msg(s.insight_text,'Your simulation')
+  +card(`<h3>Balance projection</h3>${chart(a,b)}<p class="lg"><i></i>Current pace<i class="b"></i>Best scenario</p>`)
+  +card('<h3>Ways to free up cash</h3>'+tbl(['Change','Monthly gain'],(s.top_scenarios||[]).map(t=>[Object.entries(t.scenario).map(([k,v])=>k+' '+Math.round(v*100)+'%').join(', '),'+'+f(t.monthly_gain)])))
+  +card('<h3>Where extra savings could grow</h3><h4>Flexible, no lock-in</h4>'+P(s.top_products.flexible)+'<h4>Locked, fixed term</h4>'+P(s.top_products.locked));}
+
+function cht(){return card(`<h3>Ask your coach</h3><div id="log">${chat.map(m=>`<div class="m ${m.r}">${esc(m.t)}</div>`).join('')||'<div class="m b">Ask about your spending, your goals, or where your balance is heading.</div>'}</div><div class="row"><input id="q" placeholder="What should I do to reach my goal?" aria-label="Your question"><button id="send">Send</button></div>`);}
+function bindChat(){
+  const L=$('#log');L.scrollTop=L.scrollHeight;
+  const go=async()=>{const q=$('#q').value.trim();if(!q)return;chat.push({r:'u',t:q},{r:'b',t:'Thinking...'});show(4);
+    try{const r=await fetch('/chat/'+cid,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:q})});chat[chat.length-1].t=(await r.json()).reply}
+    catch(e){chat[chat.length-1].t='The coach could not answer. Check that the server is running.'}
+    show(4)};
+  $('#send').onclick=go;$('#q').onkeydown=e=>{if(e.key==='Enter')go()};$('#q').focus();}
+
+const TABS=[['Overview',ov],['Spending',sp],['Goals',gl],['Simulation',sim],['Coach chat',cht]];
+function show(i){cur=i;[...$('#nav').children].forEach((b,j)=>b.classList.toggle('on',j===i));
+  $('#view').innerHTML=(D||i===4)?TABS[i][1]():card('Pick a customer to start.');if(i===4)bindChat();}
+async function load(refresh){
+  cid=$('#cust').value;D=null;chat=[];
+  $('#view').innerHTML=card('<h3>Loading your dashboard</h3><p>The first load runs all four agents and can take a few minutes. Later loads are instant.</p>');
+  try{const r=await fetch('/dashboard/'+cid+(refresh?'?refresh=true':''));if(!r.ok)throw new Error('server answered '+r.status);D=await r.json();show(cur);}
+  catch(e){$('#view').innerHTML=card('<h3>Could not load this customer</h3><p>'+esc(e.message)+'. Check the server terminal for details.</p>')}}
+
+TABS.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>show(i);$('#nav').appendChild(b)});
+(async()=>{try{const c=await (await fetch('/customers')).json();
+  $('#cust').innerHTML=c.map(x=>`<option value="${esc(x.customer_id)}">${x.cached?'● ':''}${esc(x.name)} (${esc(x.customer_id)})</option>`).join('');
+  $('#cust').onchange=()=>load(false);$('#re').onclick=()=>load(true);load(false);}
+ catch(e){$('#view').innerHTML=card('<h3>Server not reachable</h3><p>Start it with: uvicorn main:app --reload</p>')}})();
+</script>
+</body>
+</html>

@@ -1,18 +1,41 @@
-from fastapi import FastAPI, HTTPException
-from coordinator_agent.agent_stubs import run_goals_agent, run_simulation_agent, run_spending_agent
-from pydantic import BaseModel
-from orchestrator import load_dashboard
-from chat_agent import chat_with_coach
+from pathlib import Path
 
-app = FastAPI(title="NBE Agentic Coach — Coordinator API")
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from pydantic import BaseModel
+
+from chat_agent import chat_with_coach
+from dash_cache import get_dashboard_data, is_cached
+from data_access import load_customers
+
+app = FastAPI(title="NBE Agentic Coach - Coordinator API")
+HERE = Path(__file__).resolve().parent
 
 
 class ChatMessage(BaseModel):
     text: str
 
+
+@app.get("/")
+def demo_page():
+    return FileResponse(HERE / "demo.html")
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "Coordinator is running"}
+
+
+@app.get("/customers")
+def customers():
+    df = load_customers()
+    return [{"customer_id": r.customer_id, "name": r.name, "cached": is_cached(r.customer_id)}
+            for r in df.itertuples()]
+
+
 @app.get("/dashboard/{customer_id}")
-def get_dashboard(customer_id: str):
-    result = load_dashboard(customer_id)
+def get_dashboard(customer_id: str, refresh: bool = False):
+    result = get_dashboard_data(customer_id, refresh)
     if "error" in result:
         raise HTTPException(status_code=404, detail=result["error"])
     return result
@@ -21,8 +44,3 @@ def get_dashboard(customer_id: str):
 @app.post("/chat/{customer_id}")
 def chat(customer_id: str, message: ChatMessage):
     return chat_with_coach(customer_id, message.text)
-
-
-@app.get("/")
-def health_check():
-    return {"status": "Coordinator is running"}

@@ -5,6 +5,7 @@ from agent_stubs import (
     run_simulation_agent,
     run_recommendation_agent,
 )
+from reconcile import build_gap_explained
 
 
 def load_dashboard(customer_id):
@@ -25,6 +26,7 @@ def load_dashboard(customer_id):
             "simulation": simulation,
             "overview": recommendation,
         },
+        "gap_explained": build_gap_explained(goals, simulation),
     }
 
 
