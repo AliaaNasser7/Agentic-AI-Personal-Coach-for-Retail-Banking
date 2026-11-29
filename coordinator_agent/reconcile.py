@@ -69,3 +69,45 @@ def build_gap_explained(goals, simulation):
             "explanation": text.strip(),
         })
     return result
+
+
+def build_subscription_review(spending, simulation):
+    """
+    Turns the Spending Agent's subscription list into a review the customer can act on.
+    It never picks what to cancel (only the customer knows what they watch): it shows what each choice
+    frees up per month and how much of the monthly goal gap that covers. All numbers come from the
+    two agents' own outputs.
+    """
+    subs = (spending or {}).get("subscriptions")
+    if not subs or not subs.get("services"):
+        return None
+
+    shortfall = 0.0
+    if simulation and "error" not in simulation:
+        shortfall = float(simulation.get("goals", {}).get("overall", {}).get("monthly_shortfall", 0) or 0)
+
+    def share(saves):
+        return round(min(100.0, saves / shortfall * 100), 1) if shortfall > 0 else None
+
+    overlaps = []
+    for o in subs.get("overlaps", []):
+        most = o["keep_only_one_saves"]["most"]
+        least = o["keep_only_one_saves"]["least"]
+        names = ", ".join(o["services"])
+        text = (f'You pay for {len(o["services"])} {o["label"].lower()} services ({names}) for '
+                f'{o["monthly_total"]:,.0f} EGP per month. Keeping just one would free up between '
+                f'{least:,.0f} and {most:,.0f} EGP per month')
+        if shortfall > 0:
+            text += (f', which covers about {share(least):.0f}% to {share(most):.0f}% of the '
+                     f'{shortfall:,.0f} EGP per month you are short for your goals')
+        text += ". Which one to keep is your call: it depends on what you actually watch or listen to."
+        overlaps.append({**o, "yearly_saving_range": [round(least * 12, 2), round(most * 12, 2)],
+                         "share_of_goal_gap_pct": [share(least), share(most)], "explanation": text})
+
+    if overlaps:
+        summary = " ".join(o["explanation"] for o in overlaps)
+    else:
+        summary = (f'You pay {subs["total_monthly"]:,.0f} EGP per month for {len(subs["services"])} subscription(s) '
+                   f'and none of them overlap, so there is nothing obvious to cut.')
+    return {"month": subs["month"], "total_monthly": subs["total_monthly"], "services": subs["services"],
+            "monthly_goal_shortfall": round(shortfall, 2), "overlaps": overlaps, "summary": summary}

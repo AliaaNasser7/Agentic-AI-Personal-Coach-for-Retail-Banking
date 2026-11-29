@@ -1,0 +1,25 @@
+customer_id,name,scenario,what_to_show
+CUSTDEMO01,Mona Hassan,The story customer: money left over but not saved,Overview and Understanding your gap: she has surplus every month but saves very little
+CUSTDEMO02,Karim Soliman,"Steady saver, goals on track",Goals shown as on track; positive recommendation
+CUSTDEMO03,Hana Mostafa,Overspending in the latest month,Spending tab: October shopping and dining far above her usual
+CUSTDEMO04,Omar Fawzy,Spends more than he earns,"Negative monthly net, falling balance, goal far behind"
+CUSTDEMO05,Salma Nabil,No goals set,Simulation suggests starting a goal; recommendation without a goal
+CUSTDEMO06,Tarek Gaber,Several goals with mixed progress,Goals: some on track and some behind; shared savings across goals
+CUSTDEMO07,Dina Shawky,Many overlapping subscriptions,Subscription review: three streaming platforms and two music apps
+CUSTDEMO08,Youssef Mansour,Irregular freelance income,Month-by-month numbers change a lot; averages would hide it
+CUSTDEMO09,Heba Farouk,Large cash withdrawals,"Cash withdrawal category: the agent sees the amount, not what it was for"
+CUSTDEMO10,Mostafa Zaki,Heavy fixed obligations,Loan installments and school fees leave a thin margin
+CUSTDEMO11,Rania Ramadan,High earner with a large balance,Simulation: fixed deposits and savings products become eligible
+CUSTDEMO12,Ali Anwar,"New customer, two months of history",Edge case: agents say what they cannot conclude yet
+CUSTEE969D,Salma Farouk,Typical customer,Normal month-to-month use
+CUSTCF8158,Mona Badawy,Typical customer,Normal month-to-month use
+CUST9F8C9C,Mohamed El-Sayed,Typical customer,Normal month-to-month use
+CUSTC87E64,Khaled Anwar,Typical customer,Normal month-to-month use
+CUSTD5E1BC,Omar Badawy,Typical customer,Normal month-to-month use
+CUST78D931,Laila Abdelrahman,Typical customer,Normal month-to-month use
+CUSTCE46C8,Youssef Fawzy,Typical customer,Normal month-to-month use
+CUSTF9C286,Karim Badawy,Typical customer,Normal month-to-month use
+CUSTD66614,Khaled Mahmoud,Typical customer,Normal month-to-month use
+CUSTA6CDAF,Salma Shawky,Typical customer,Normal month-to-month use
+CUST2ACB2A,Hassan Mansour,Typical customer,Normal month-to-month use
+CUST03418F,Mona Hegazy,Typical customer,Normal month-to-month use

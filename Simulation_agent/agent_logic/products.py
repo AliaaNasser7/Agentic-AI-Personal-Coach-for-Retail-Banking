@@ -7,6 +7,7 @@ Step 5b: try every eligible product, split by liquidity, rank each group.
 
 from shared.finance_utils import monthly_cash_flow, get_product, customer_exists
 from .errors import SimulationAgentError
+from .forecasting import FORECAST_WINDOW_MONTHS
 
 
 def simulate_product_investment(product_code, products, amount, months_ahead, contribution_type="lump_sum"):
@@ -77,7 +78,8 @@ def rank_product_options(customer_id, transactions_df, products, months_ahead=6,
 
     real_cust_txns = transactions_df[transactions_df["customer_id"] == customer_id].sort_values("date")
     last_balance = real_cust_txns.iloc[-1]["balance_after"]
-    avg_net = monthly_cash_flow(customer_id, transactions_df)["avg_monthly_net"]
+    avg_net = monthly_cash_flow(customer_id, transactions_df,
+                                last_n_months=FORECAST_WINDOW_MONTHS)["avg_monthly_net"]
 
     flexible, locked = [], []
     for product in get_investable_products(products):

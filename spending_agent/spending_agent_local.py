@@ -8,29 +8,50 @@ import json
 
 import requests
 
+import pandas as pd
+
 from spending_agent_tools import (
     _load_customers,
-    calculate_monthly_surplus,
     detect_overspending_categories,
+    get_month_summary,
+    get_monthly_breakdown,
 )
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 MODEL = "llama3.1:8b"  
 
-#Building the prompt 
-def build_prompt(customer_id: str) -> str:
+def _context(customer_id: str) -> dict:
+    """Everything the message may talk about: the latest month's ACTUAL numbers (never averages)."""
+    month = get_month_summary(customer_id, "this month")
+    flags = [f for f in detect_overspending_categories(customer_id, scope="latest_month")][:3]
+    top = list(month["by_category"].items())[:3]
+    return {
+        "month": month,
+        "label": pd.Period(month["month"]).strftime("%B %Y"),
+        "flags": flags,
+        "top": top,
+        "history_months": len(get_monthly_breakdown(customer_id)),
+    }
+
+
+# Building the prompt
+def build_prompt(customer_id: str, ctx: dict = None) -> str:
+    ctx = ctx or _context(customer_id)
     customers = _load_customers()
     customer_row = customers[customers["customer_id"] == customer_id].iloc[0]
+    m, flags = ctx["month"], ctx["flags"]
 
-    surplus_data = calculate_monthly_surplus(customer_id)
-    overspending = detect_overspending_categories(customer_id, scope="any_month")
-    overspending_summary = overspending[:3] if overspending else []
-    
-    overspending_block = (
-        json.dumps(overspending_summary, indent=2)
-        if overspending_summary
-        else "NONE. Spending this period is consistent with the customer's usual habits. Do not mention any specific category or amount as a concern."
+    flags_block = (
+        json.dumps([{"category": f["category"], "this_month": f["month_amount"],
+                     "usual": f["avg_other_months"], "above_usual_pct": f["vs_avg_pct"]} for f in flags], indent=2)
+        if flags
+        else "NONE. Spending this month is consistent with the customer's usual habits. Do not mention any specific category or amount as a concern."
     )
+    if m["left_over"] >= 0:
+        left = f"{m['left_over']} EGP stayed in the account"
+    else:
+        left = f"the customer spent {abs(m['left_over'])} EGP MORE than they earned"
+    top_block = ", ".join(f"{c} {a} EGP" for c, a in ctx["top"])
 
     prompt = f"""You are a friendly, encouraging personal finance coach for a retail bank customer.
 
@@ -38,35 +59,36 @@ Customer profile:
 - Name: {customer_row['name']}
 - Age: {customer_row['age']}
 - Job: {customer_row['job']}
-- Monthly income: {customer_row['monthly_income']} EGP
 
-Financial analysis (calculated from their real transaction data):
-- Average monthly income: {surplus_data['avg_monthly_income']} EGP
-- Average monthly spending: {surplus_data['avg_monthly_spending']} EGP
-- Monthly surplus: {surplus_data['monthly_surplus']} EGP
+Actual numbers for {ctx['label']} (calculated from their real transactions, not averages):
+- Income: {m['income']} EGP
+- Spending (without savings transfers): {m['spending']} EGP
+- Moved to savings: {m['saved']} EGP
+- Left over: {left}
+- Biggest spending categories: {top_block}
+- Months of history available: {ctx['history_months']}
 
-Overspending flags (categories where recent spending is notably above their own normal habit):
-{overspending_block}
+Overspending flags (categories where this month is notably above the customer's own usual month):
+{flags_block}
 
-STRICT RULES — follow these exactly:
+STRICT RULES - follow these exactly:
 - You may ONLY reference numbers, categories, and facts that appear explicitly above.
-- If the overspending flags say NONE, you must NOT name any specific spending category
-(no "dining", "shopping", etc.) as a concern, and you must NOT invent any amount.
-In that case, praise the healthy surplus and give ONE generic, category-agnostic tip
-(e.g. about growing savings or building an emergency fund) instead.
-- If the overspending flags list ONE OR MORE categories, you MUST explicitly name at
-least the top one and its percentage in your message. You must NOT say the customer's
-spending is "consistent with their usual habits", "normal", or "on track" when real
-overspending flags are listed above — that would directly contradict the data.
-- Never state a number that was not given to you above.
-- If you are unsure whether a detail is supported by the data above, leave it out.
+- If the overspending flags say NONE, you must NOT describe any category as a concern and you must NOT
+  invent any amount. Acknowledge the month in a positive way and give ONE generic, category-agnostic tip
+  (e.g. about growing savings or building an emergency fund).
+- If the overspending flags list ONE OR MORE categories, you MUST explicitly name at least the top one and
+  its percentage. You must NOT say spending is "consistent with their usual habits", "normal", or "on track"
+  when real overspending flags are listed above.
+- If the months of history is less than 3, say that you only have that many months of data so far, so your
+  read is early.
+- Never state a number that was not given to you above. Never mention averages.
 
 Write a short coaching message (3-5 sentences) directly to the customer:
 1. Start with something positive or neutral (don't lead with criticism).
-2. If there ARE overspending flags above, mention the most significant one specifically,
-using the real numbers, in a supportive (not judgmental) tone.
+2. If there ARE overspending flags above, mention the most significant one specifically, using the real
+   numbers, in a supportive (not judgmental) tone.
 3. End with one concrete, encouraging suggestion.
-4. Keep the tone warm and human — like a coach, not a bank statement.
+4. Keep the tone warm and human - like a coach, not a bank statement.
 """
     return prompt
 
@@ -100,11 +122,11 @@ def call_llm(prompt: str) -> str:
 KNOWN_CATEGORIES = [
     "Rent/Installment", "Utilities", "Groceries", "Transportation",
     "Dining/Restaurants", "Entertainment", "Shopping", "Subscriptions",
-    "Healthcare", "Savings Transfer",
+    "Healthcare", "Savings Transfer", "Cash Withdrawal", "Education",
 ]
 
 
-def check_for_hallucinated_categories(message: str, overspending_summary: list) -> list:
+def check_for_hallucinated_categories(message: str, overspending_summary: list, allowed_extra=()) -> list:
     """
     Cheap sanity check: if the LLM's message names a spending category
     that was NOT in the actual overspending flags we gave it, that's a
@@ -113,7 +135,8 @@ def check_for_hallucinated_categories(message: str, overspending_summary: list) 
     This is NOT a full guardrail agent , just a fast local check useful
     during development. A production system should validate more rules.
     """
-    flagged_categories = {item["category"] for item in overspending_summary}
+    # categories the prompt itself listed (flags + biggest categories) are fair to mention
+    flagged_categories = {item["category"] for item in overspending_summary} | set(allowed_extra)
     suspicious = []
 
     message_lower = message.lower()
@@ -159,7 +182,7 @@ def check_for_ignored_real_flags(message: str, overspending_summary: list) -> li
     return []
 
 
-def check_for_surplus_deficit_contradiction(message: str, monthly_surplus: float):
+def check_for_surplus_deficit_contradiction(message: str, monthly_surplus: float):  # monthly_surplus = this month's left_over
     """
     Returns a warning string if the message uses financially contradictory
     language relative to the customer's real monthly_surplus value, else None.
@@ -181,16 +204,15 @@ def check_for_surplus_deficit_contradiction(message: str, monthly_surplus: float
 
 # Full pipeline
 def generate_coach_message(customer_id: str) -> dict:
-    prompt = build_prompt(customer_id)
+    ctx = _context(customer_id)
+    prompt = build_prompt(customer_id, ctx)
     message = call_llm(prompt)
 
-    surplus_data = calculate_monthly_surplus(customer_id)
-    overspending = detect_overspending_categories(customer_id, scope="any_month")
-    overspending_summary = overspending[:3] if overspending else []
-
-    hallucinated = check_for_hallucinated_categories(message, overspending_summary)
-    ignored = check_for_ignored_real_flags(message, overspending_summary)
-    contradiction = check_for_surplus_deficit_contradiction(message, surplus_data["monthly_surplus"])
+    flags = ctx["flags"]
+    allowed = [c for c, _ in ctx["top"]]
+    hallucinated = check_for_hallucinated_categories(message, flags, allowed)
+    ignored = check_for_ignored_real_flags(message, flags)
+    contradiction = check_for_surplus_deficit_contradiction(message, ctx["month"]["left_over"])
 
     warnings = []
     if hallucinated:

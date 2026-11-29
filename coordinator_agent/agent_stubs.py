@@ -10,27 +10,39 @@ import spending_agent_tools
 import requests
 from pathlib import Path
 import re
+import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # project root
 DATA_DIR = BASE_DIR / "output"
+from data_prep import ensure_categorized
+TX_FILE = ensure_categorized(DATA_DIR / "transactions.csv", Path(__file__).resolve().parent / "cache" / "transactions_categorized.csv")
 LLM_MODEL = "llama3.2"  # model واحد لكل الagents
 spending_agent_local.MODEL = LLM_MODEL
 
-spending_agent_tools.TRANSACTIONS_PATH = str(DATA_DIR / "transactions.csv")
+spending_agent_tools.TRANSACTIONS_PATH = str(TX_FILE)
 spending_agent_tools.CUSTOMERS_PATH = str(DATA_DIR / "customers.csv")
+
 print(
     f"[DEBUG] Spending Agent will read customers from: {spending_agent_tools.CUSTOMERS_PATH}")
 
 
 def fallback_spending_message(analysis):
-    msg = (
-        f"Your average monthly income is {analysis['avg_monthly_income']:.0f} "
-        f"and spending is {analysis['avg_monthly_spending']:.0f}, "
-        f"leaving a surplus of {analysis['monthly_surplus']:.0f}."
-    )
-    if analysis["overspending_categories"]:
-        cat = analysis["overspending_categories"][0]
-        msg += f" In {cat['month']}, your {cat['category']} spending was notably higher than usual."
+    """Plain message from the numbers alone (used when the model is slow, down, or fails a check)."""
+    m = analysis["monthly"][-1]
+    label = pd.Period(m["month"]).strftime("%B %Y")
+    msg = (f"In {label} you earned {m['income']:,.0f} EGP and spent {m['spending']:,.0f} EGP, "
+           f"and moved {m['saved']:,.0f} EGP to savings. ")
+    if m["left_over"] >= 0:
+        msg += f"{m['left_over']:,.0f} EGP stayed in your account."
+    else:
+        msg += f"That is {abs(m['left_over']):,.0f} EGP more than you earned this month."
+    latest = [c for c in analysis["overspending_categories"] if c["month"] == m["month"]]
+    if latest:
+        c = latest[0]
+        msg += (f" Your {c['category']} spending was {c['month_amount']:,.0f} EGP, about {c['vs_avg_pct']:.0f}% "
+                f"above your usual {c['avg_other_months']:,.0f} EGP.")
+    if len(analysis["monthly"]) < 3:
+        msg += f" We only have {len(analysis['monthly'])} months of your data so far, so this is an early read."
     return msg
 
 
@@ -78,7 +90,7 @@ try:
     _goal_agent = GoalAgent(
         customers_path=str(DATA_DIR / "customers.csv"),
         goals_path=str(DATA_DIR / "goals.csv"),
-        transactions_path=str(DATA_DIR / "transactions.csv"),
+        transactions_path=str(TX_FILE),
         products_path=str(DATA_DIR / "products_catalog.json"),
         config=GoalAgentConfig(
             use_llm_message=True, ollama_model=LLM_MODEL, ollama_timeout_seconds=120),
@@ -97,13 +109,17 @@ def run_goals_agent(customer_id):
     result = _goal_agent.recommend(customer_id)
 
     if "error" in result:
-        return {**result, "analyzed_by": "Goal Agent"}
+        # "No goals yet" is a normal situation, not a failure: flag it so the dashboard can say so
+        # (and so the result can still be cached).
+        no_goals = str(result["error"]).startswith("No goals found")
+        return {**result, "no_goals": no_goals, "analyzed_by": "Goal Agent"}
 
     return result
 
 
 try:
     _, _sim_transactions, _sim_goals, _sim_products = load_data(str(DATA_DIR))
+    _sim_transactions = pd.read_csv(TX_FILE, parse_dates=["date"])
     _sim_init_error = None
 except Exception as e:
     _sim_transactions = _sim_goals = _sim_products = None

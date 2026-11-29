@@ -9,6 +9,10 @@ import pandas as pd
 from shared.finance_utils import monthly_cash_flow, savings_rate, customer_exists
 from .errors import SimulationAgentError
 
+# Which months the Simulation assumes the future will look like. Shown on the screen, never hidden.
+FORECAST_WINDOW_MONTHS = 3   # balance projection: average of the last 3 months
+SAVING_NOW_MONTHS = 1        # "what you save now": the latest month, the same month the Goals Agent uses
+
 
 def project_balance(customer_id, transactions_df, months_ahead=6):
     if not customer_exists(customer_id, transactions_df):
@@ -18,7 +22,8 @@ def project_balance(customer_id, transactions_df, months_ahead=6):
     last_balance = cust_txns.iloc[-1]["balance_after"]
     last_date = cust_txns.iloc[-1]["date"]
 
-    avg_net = monthly_cash_flow(customer_id, transactions_df)["avg_monthly_net"]
+    flow = monthly_cash_flow(customer_id, transactions_df, last_n_months=FORECAST_WINDOW_MONTHS)
+    avg_net = flow["avg_monthly_net"]
 
     projection = []
     for n in range(1, months_ahead + 1):
@@ -30,6 +35,12 @@ def project_balance(customer_id, transactions_df, months_ahead=6):
         "last_known_balance": round(last_balance, 2),
         "last_known_date": last_date.strftime("%Y-%m-%d"),
         "avg_monthly_net": round(avg_net, 2),
+        "assumption": {
+            "basis": f"average net cash flow of the last {flow['months_used']} months",
+            "months_used": flow["months_used"],
+            "best_month_net": flow["best_month_net"],
+            "worst_month_net": flow["worst_month_net"],
+        },
         "projection": projection,
     }
 
@@ -44,7 +55,7 @@ def goal_feasibility(customer_id, transactions_df, goals_df):
     show every goal "ahead" while the combined total was actually short).
     """
     cust_goals = goals_df[goals_df["customer_id"] == customer_id]
-    avg_saved = savings_rate(customer_id, transactions_df)
+    avg_saved = savings_rate(customer_id, transactions_df, last_n_months=SAVING_NOW_MONTHS)
     goal_rows = list(cust_goals.iterrows())
 
     if not goal_rows:

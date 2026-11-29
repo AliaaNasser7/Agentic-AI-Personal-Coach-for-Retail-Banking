@@ -44,7 +44,7 @@ def get_dashboard_data(customer_id, refresh=False):
 
     result = load_dashboard(customer_id)
     tabs = result.get("tabs", {})
-    failed = any(isinstance(t, dict) and "error" in t for t in tabs.values())
+    failed = any(isinstance(t, dict) and "error" in t and not t.get("no_goals") for t in tabs.values())
     if "error" not in result and not failed:
         save_cached(customer_id, result)
     return result

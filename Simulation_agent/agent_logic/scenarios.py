@@ -8,13 +8,15 @@ Step 4b: try several candidate scenarios, rank by monthly cash-flow gain.
 import pandas as pd
 from shared.finance_utils import monthly_cash_flow, customer_exists
 from .errors import SimulationAgentError
+from .forecasting import FORECAST_WINDOW_MONTHS
 
 # Categories a customer can realistically choose to cut back on.
 # Excludes fixed/necessary categories like Rent, Utilities, Healthcare.
 DISCRETIONARY_CATEGORIES = ["Dining/Restaurants", "Entertainment", "Shopping", "Subscriptions"]
 
 
-def simulate_scenario(customer_id, transactions_df, category_changes=None, months_ahead=6):
+def simulate_scenario(customer_id, transactions_df, category_changes=None, months_ahead=6,
+                      last_n_months=FORECAST_WINDOW_MONTHS):
     if not customer_exists(customer_id, transactions_df):
         raise SimulationAgentError(f"Unknown customer_id: {customer_id!r} has no transaction history")
 
@@ -26,8 +28,10 @@ def simulate_scenario(customer_id, transactions_df, category_changes=None, month
         cust_txns.loc[mask, "amount"] = cust_txns.loc[mask, "amount"] * (1 + pct_change)
 
     cust_txns["month"] = cust_txns["date"].dt.to_period("M")
-    monthly = cust_txns.groupby(["month", "direction"])["amount"].sum().unstack(fill_value=0)
+    monthly = cust_txns.groupby(["month", "direction"])["amount"].sum().unstack(fill_value=0).sort_index()
     monthly["net"] = monthly.get("credit", 0) - monthly.get("debit", 0)
+    if last_n_months:  # the same months the baseline projection uses, so a gain is measured like for like
+        monthly = monthly.tail(last_n_months)
     adjusted_avg_net = monthly["net"].mean()
 
     real_cust_txns = transactions_df[transactions_df["customer_id"] == customer_id].sort_values("date")
@@ -63,7 +67,8 @@ def generate_candidate_scenarios(categories=None, pct_options=None):
 
 
 def rank_scenarios(customer_id, transactions_df, months_ahead=6, top_n=3, candidate_scenarios=None):
-    baseline_net = monthly_cash_flow(customer_id, transactions_df)["avg_monthly_net"]
+    baseline_net = monthly_cash_flow(customer_id, transactions_df,
+                                     last_n_months=FORECAST_WINDOW_MONTHS)["avg_monthly_net"]
     candidate_scenarios = candidate_scenarios or generate_candidate_scenarios()
 
     results = []

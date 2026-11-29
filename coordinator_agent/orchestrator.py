@@ -5,7 +5,7 @@ from agent_stubs import (
     run_simulation_agent,
     run_recommendation_agent,
 )
-from reconcile import build_gap_explained
+from reconcile import build_gap_explained, build_subscription_review
 
 
 def load_dashboard(customer_id):
@@ -18,8 +18,15 @@ def load_dashboard(customer_id):
     simulation = run_simulation_agent(customer_id, spending, goals)
     recommendation = run_recommendation_agent(spending, goals, simulation)
 
+    monthly = spending.get("monthly") or []
+    reference = None
+    if monthly:
+        reference = {"month": monthly[-1]["month"], "data_through": spending.get("data_through"),
+                     "is_partial": monthly[-1]["is_partial"], "months_of_history": len(monthly)}
+
     return {
         "customer": customer,
+        "reference_month": reference,
         "tabs": {
             "spending": spending,
             "goals": goals,
@@ -27,6 +34,7 @@ def load_dashboard(customer_id):
             "overview": recommendation,
         },
         "gap_explained": build_gap_explained(goals, simulation),
+        "subscription_review": build_subscription_review(spending, simulation),
     }
 
 
